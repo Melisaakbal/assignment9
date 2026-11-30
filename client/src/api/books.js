@@ -42,7 +42,7 @@ export async function fetchBooks(filters = {}, { signal } = {}) {
     params.set("genre", filters.genre);
   }
   if (filters.authorId) {
-    params.set("authorId", filters.authorId);
+    params.set("author", filters.authorId);
   }
   if (filters.tag && filters.tag.trim()) {
     params.set("tag", filters.tag.trim());
