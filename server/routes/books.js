@@ -1,0 +1,256 @@
+import { Router } from "express";
+import mongoose from "mongoose";
+import { Book } from "../models/Book.js";
+import { Author } from "../models/Author.js";
+import { handleDbError } from "../utils/errorHandler.js";
+
+const router = Router();
+
+const VALID_GENRES = ["fiction", "non-fiction", "science", "history", "fantasy", "other"];
+const VALID_SORTS = ["title", "year", "rating", "createdAt"];
+const VALID_ORDERS = ["asc", "desc"];
+const ALLOWED_PARAMS = new Set([
+  "genre",
+  "read",
+  "author",
+  "tag",
+  "q",
+  "sort",
+  "order",
+  "limit",
+  "page",
+]);
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function ensureAuthorExists(authorId) {
+  if (!authorId || !mongoose.isValidObjectId(authorId)) {
+    return false;
+  }
+  const exists = await Author.exists({ _id: authorId });
+  return Boolean(exists);
+}
+
+// GET /api/books
+router.get("/", async (req, res, next) => {
+  try {
+    // Tekrarlanan query parametrelerini (array olanları) ve bilinmeyenleri kontrol et
+    for (const [key, val] of Object.entries(req.query)) {
+      if (!ALLOWED_PARAMS.has(key) || Array.isArray(val)) {
+        return res.status(400).json({ error: `Invalid or repeated query parameter: ${key}` });
+      }
+    }
+
+    const filter = {};
+
+    if (req.query.genre !== undefined) {
+      if (!VALID_GENRES.includes(req.query.genre)) {
+        return res.status(400).json({ error: "Invalid genre parameter" });
+      }
+      filter.genre = req.query.genre;
+    }
+
+    if (req.query.read !== undefined) {
+      if (req.query.read !== "true" && req.query.read !== "false") {
+        return res.status(400).json({ error: "Invalid read parameter" });
+      }
+      filter.read = req.query.read === "true";
+    }
+
+    if (req.query.author !== undefined) {
+      if (!mongoose.isValidObjectId(req.query.author)) {
+        return res.status(400).json({ error: "Invalid author id parameter" });
+      }
+      filter.author = req.query.author;
+    }
+
+    if (req.query.tag !== undefined) {
+      const tag = req.query.tag.trim().toLowerCase();
+      if (!tag) {
+        return res.status(400).json({ error: "Invalid tag parameter" });
+      }
+      filter.tags = tag;
+    }
+
+    if (req.query.q !== undefined) {
+      const escaped = escapeRegex(req.query.q.trim());
+      if (escaped) {
+        filter.title = { $regex: escaped, $options: "i" };
+      }
+    }
+
+    const sortField = req.query.sort ?? "createdAt";
+    if (!VALID_SORTS.includes(sortField)) {
+      return res.status(400).json({ error: "Invalid sort parameter" });
+    }
+
+    const orderStr = req.query.order ?? "asc";
+    if (!VALID_ORDERS.includes(orderStr)) {
+      return res.status(400).json({ error: "Invalid order parameter" });
+    }
+    const sortOrder = orderStr === "asc" ? 1 : -1;
+
+    let limit = 10;
+    if (req.query.limit !== undefined) {
+      if (!/^\d+$/.test(req.query.limit)) {
+        return res.status(400).json({ error: "Invalid limit parameter" });
+      }
+      limit = Number(req.query.limit);
+      if (limit < 1 || limit > 50) {
+        return res.status(400).json({ error: "Limit must be between 1 and 50" });
+      }
+    }
+
+    let page = 1;
+    if (req.query.page !== undefined) {
+      if (!/^\d+$/.test(req.query.page)) {
+        return res.status(400).json({ error: "Invalid page parameter" });
+      }
+      page = Number(req.query.page);
+      if (page < 1) {
+        return res.status(400).json({ error: "Page must be at least 1" });
+      }
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [books, totalCount] = await Promise.all([
+      Book.find(filter)
+        .sort({ [sortField]: sortOrder, _id: 1 })
+        .skip(skip)
+        .limit(limit)
+        .populate("author", "name"),
+      Book.countDocuments(filter),
+    ]);
+
+    res.set("X-Total-Count", String(totalCount));
+    res.json(books);
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+
+// GET /api/books/:id
+router.get("/:id", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: "Invalid book id" });
+    }
+    const book = await Book.findById(req.params.id).populate("author", "name");
+    if (!book) {
+      return res.status(404).json({ error: "Book not found" });
+    }
+    res.json(book);
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+
+// POST /api/books
+router.post("/", async (req, res, next) => {
+  try {
+    const { id, _id, ...payload } = req.body ?? {};
+
+    if (payload.author !== undefined) {
+      const validAuthor = await ensureAuthorExists(payload.author);
+      if (!validAuthor) {
+        return res.status(400).json({ error: "Referenced author does not exist" });
+      }
+    }
+
+    const book = new Book(payload);
+    await book.save();
+    await book.populate("author", "name");
+
+    res.status(201).location(`/api/books/${book.id}`).json(book);
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+
+// PUT /api/books/:id (Tam değiştirme: gönderilmeyen opsiyonel alanlar varsayılana döner)
+router.put("/:id", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: "Invalid book id" });
+    }
+    const book = await Book.findById(req.params.id);
+    if (!book) {
+      return res.status(404).json({ error: "Book not found" });
+    }
+
+    const { id, _id, ...payload } = req.body ?? {};
+
+    if (payload.author !== undefined) {
+      const validAuthor = await ensureAuthorExists(payload.author);
+      if (!validAuthor) {
+        return res.status(400).json({ error: "Referenced author does not exist" });
+      }
+    }
+
+    book.title = payload.title;
+    book.author = payload.author;
+    book.year = payload.year;
+    book.genre = payload.genre !== undefined ? payload.genre : "other";
+    book.read = payload.read !== undefined ? payload.read : false;
+    book.rating = payload.rating !== undefined ? payload.rating : null;
+    book.tags = payload.tags !== undefined ? payload.tags : [];
+
+    await book.save();
+    await book.populate("author", "name");
+
+    res.json(book);
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+
+// PATCH /api/books/:id (Kısmi güncelleme)
+router.patch("/:id", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: "Invalid book id" });
+    }
+    const book = await Book.findById(req.params.id);
+    if (!book) {
+      return res.status(404).json({ error: "Book not found" });
+    }
+
+    const { id, _id, ...updates } = req.body ?? {};
+
+    if (updates.author !== undefined) {
+      const validAuthor = await ensureAuthorExists(updates.author);
+      if (!validAuthor) {
+        return res.status(400).json({ error: "Referenced author does not exist" });
+      }
+    }
+
+    Object.assign(book, updates);
+    await book.save();
+    await book.populate("author", "name");
+
+    res.json(book);
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+
+// DELETE /api/books/:id
+router.delete("/:id", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: "Invalid book id" });
+    }
+    const book = await Book.findByIdAndDelete(req.params.id);
+    if (!book) {
+      return res.status(404).json({ error: "Book not found" });
+    }
+    res.status(204).end();
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+
+export default router;
