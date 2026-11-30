@@ -9,12 +9,12 @@ export default function BookList({
   onDelete,
 }) {
   if (loading) {
-    return <p className="status-message">Loading books...</p>;
+    return <p className="status-text">Loading books...</p>;
   }
 
   if (error) {
     return (
-      <p className="status-message error-banner" role="alert">
+      <p className="error-banner" role="alert">
         {error}
       </p>
     );
@@ -22,7 +22,7 @@ export default function BookList({
 
   if (books.length === 0) {
     return (
-      <p className="status-message">
+      <p className="status-text">
         No books found matching the current filters.
       </p>
     );
@@ -32,6 +32,10 @@ export default function BookList({
     <section className="book-list" aria-label="Books">
       {books.map((book) => {
         const isBusy = busyId === book.id;
+        const authorName =
+          typeof book.author === "object" && book.author !== null
+            ? book.author.name
+            : book.author || "Unknown Author";
 
         return (
           <article key={book.id} className="book-card">
@@ -39,15 +43,31 @@ export default function BookList({
               <div>
                 <h3 className="book-title">{book.title}</h3>
                 <p className="book-meta">
-                  by <strong>{book.author}</strong> · {book.year} ·{" "}
-                  <span className="badge-genre">{book.genre}</span>
+                  {authorName} · {book.year} · {book.genre}
                 </p>
+                {Array.isArray(book.tags) && book.tags.length > 0 && (
+                  <div
+                    className="book-tags"
+                    style={{
+                      display: "flex",
+                      gap: "0.35rem",
+                      flexWrap: "wrap",
+                      marginTop: "0.35rem",
+                    }}
+                  >
+                    {book.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="badge"
+                        style={{ fontSize: "0.75rem" }}
+                      >
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-              <span
-                className={`badge-status ${
-                  book.read ? "badge-read" : "badge-unread"
-                }`}
-              >
+              <span className={`badge ${book.read ? "read" : "unread"}`}>
                 {book.read ? "Read" : "Unread"}
               </span>
             </div>
@@ -66,40 +86,40 @@ export default function BookList({
                 <span>Rating:</span>
                 <select
                   value={book.rating === null ? "" : String(book.rating)}
-                  disabled={!book.read || isBusy}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    const nextRating = raw === "" ? null : Number(raw);
-                    onRate(book, nextRating);
-                  }}
+                  disabled={isBusy || !book.read}
+                  onChange={(e) =>
+                    onRate(
+                      book,
+                      e.target.value === "" ? null : Number(e.target.value)
+                    )
+                  }
                 >
                   <option value="">No rating</option>
-                  <option value="1">1 ★</option>
-                  <option value="2">2 ★★</option>
-                  <option value="3">3 ★★★</option>
-                  <option value="4">4 ★★★★</option>
-                  <option value="5">5 ★★★★★</option>
+                  {[1, 2, 3, 4, 5].map((num) => (
+                    <option key={num} value={num}>
+                      {num} / 5
+                    </option>
+                  ))}
                 </select>
               </label>
 
-              <div className="card-actions">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={isBusy}
-                  onClick={() => onEdit(book)}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn-danger"
-                  disabled={isBusy}
-                  onClick={() => onDelete(book)}
-                >
-                  Delete
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={isBusy}
+                onClick={() => onEdit(book)}
+              >
+                Edit
+              </button>
+
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={isBusy}
+                onClick={() => onDelete(book)}
+              >
+                Delete
+              </button>
             </div>
           </article>
         );
