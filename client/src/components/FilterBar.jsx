@@ -1,38 +1,49 @@
-const GENRES = [
-  "fiction",
-  "non-fiction",
-  "science",
-  "history",
-  "fantasy",
-  "other",
-];
+const GENRES = ["", "fiction", "non-fiction", "science", "history", "fantasy", "other"];
 
-export default function FilterBar({ filters, onFilterChange, onReset }) {
-  function handleChange(event) {
-    const { name, value } = event.target;
-    onFilterChange(name, value);
+export default function FilterBar({ filters, authors = [], onChange, onReset }) {
+  function handleFieldChange(e) {
+    const { name, value } = e.target;
+    onChange(name, value);
   }
 
   const hasActiveFilters =
-    filters.q !== "" ||
     filters.genre !== "" ||
+    filters.authorId !== "" ||
+    filters.tag !== "" ||
     filters.read !== "" ||
-    filters.sort !== "" ||
-    filters.order !== "asc";
+    filters.q !== "" ||
+    filters.sort !== "createdAt:desc";
 
   return (
-    <section className="filter-bar" aria-label="Search and Filter Books">
+    <section className="filter-bar" aria-label="Filter and sort books">
       <div className="filter-grid">
         <div className="filter-group">
-          <label htmlFor="filter-q">Search (Title or Author)</label>
+          <label htmlFor="filter-q">Search</label>
           <input
             id="filter-q"
             name="q"
             type="search"
-            placeholder="e.g. Dune or Orwell..."
             value={filters.q}
-            onChange={handleChange}
+            onChange={handleFieldChange}
+            placeholder="Title or author..."
           />
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="filter-author">Author</label>
+          <select
+            id="filter-author"
+            name="authorId"
+            value={filters.authorId}
+            onChange={handleFieldChange}
+          >
+            <option value="">All authors</option>
+            {authors.map((author) => (
+              <option key={author.id} value={author.id}>
+                {author.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="filter-group">
@@ -41,15 +52,26 @@ export default function FilterBar({ filters, onFilterChange, onReset }) {
             id="filter-genre"
             name="genre"
             value={filters.genre}
-            onChange={handleChange}
+            onChange={handleFieldChange}
           >
-            <option value="">All Genres</option>
-            {GENRES.map((genre) => (
-              <option key={genre} value={genre}>
-                {genre}
+            {GENRES.map((option) => (
+              <option key={option || "all"} value={option}>
+                {option === "" ? "All genres" : option}
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="filter-tag">Tag</label>
+          <input
+            id="filter-tag"
+            name="tag"
+            type="text"
+            value={filters.tag}
+            onChange={handleFieldChange}
+            placeholder="e.g. sci-fi"
+          />
         </div>
 
         <div className="filter-group">
@@ -58,9 +80,9 @@ export default function FilterBar({ filters, onFilterChange, onReset }) {
             id="filter-read"
             name="read"
             value={filters.read}
-            onChange={handleChange}
+            onChange={handleFieldChange}
           >
-            <option value="">All Books</option>
+            <option value="">All</option>
             <option value="true">Read</option>
             <option value="false">Unread</option>
           </select>
@@ -72,37 +94,29 @@ export default function FilterBar({ filters, onFilterChange, onReset }) {
             id="filter-sort"
             name="sort"
             value={filters.sort}
-            onChange={handleChange}
+            onChange={handleFieldChange}
           >
-            <option value="">Default (ID)</option>
-            <option value="title">Title</option>
-            <option value="author">Author</option>
-            <option value="year">Year</option>
-            <option value="rating">Rating</option>
+            <option value="createdAt:desc">Newest first</option>
+            <option value="createdAt:asc">Oldest first</option>
+            <option value="title:asc">Title (A–Z)</option>
+            <option value="title:desc">Title (Z–A)</option>
+            <option value="year:desc">Year (newest)</option>
+            <option value="year:asc">Year (oldest)</option>
+            <option value="rating:desc">Rating (highest)</option>
           </select>
         </div>
 
-        <div className="filter-group">
-          <label htmlFor="filter-order">Order</label>
-          <select
-            id="filter-order"
-            name="order"
-            value={filters.order}
-            onChange={handleChange}
-          >
-            <option value="asc">Ascending</option>
-            <option value="desc">Descending</option>
-          </select>
-        </div>
-      </div>
-
-      {hasActiveFilters && (
         <div className="filter-actions">
-          <button type="button" className="btn-secondary" onClick={onReset}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={onReset}
+            disabled={!hasActiveFilters}
+          >
             Reset Filters
           </button>
         </div>
-      )}
+      </div>
     </section>
   );
 }
