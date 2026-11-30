@@ -54,7 +54,9 @@ export async function fetchBooks(filters = {}, { signal } = {}) {
     params.set("q", filters.q.trim());
   }
   if (filters.sort) {
-    params.set("sort", filters.sort);
+    const [sortField, sortOrder] = filters.sort.split(":");
+    if (sortField) params.set("sort", sortField);
+    if (sortOrder) params.set("order", sortOrder);
   }
   if (filters.page) {
     params.set("page", String(filters.page));
