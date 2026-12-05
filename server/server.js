@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
+import { requestLogger } from "./middleware/logger.js";
 import { Author } from "./models/Author.js";
 import { User } from "./models/User.js";
 import { Book } from "./models/Book.js";
@@ -23,6 +24,7 @@ if (typeof JWT_SECRET !== "string" || JWT_SECRET.length < 32) {
 }
 
 const app = express();
+app.use(requestLogger);
 
 // CORS sadece tek client origin için açık ve X-Total-Count header'ı tarayıcıya açılıyor
 app.use(
