@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import { Author } from "./models/Author.js";
+import { User } from "./models/User.js";
 import { Book } from "./models/Book.js";
 import authorsRouter from "./routes/authors.js";
 import booksRouter from "./routes/books.js";
@@ -10,6 +11,16 @@ const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 const MONGODB_URI =
   process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/readinglist";
+
+  // JWT_SECRET kontrolü: sunucu dinlemeye başlamadan önce yapılır
+const JWT_SECRET = process.env.JWT_SECRET;
+if (typeof JWT_SECRET !== "string" || JWT_SECRET.length < 32) {
+  console.error(
+    "FATAL: JWT_SECRET is missing or shorter than 32 characters. " +
+      "Set it in server/.env (see server/.env.example)."
+  );
+  process.exit(1);
+}
 
 const app = express();
 
@@ -100,7 +111,7 @@ async function startServer() {
     await mongoose.connect(MONGODB_URI, {
       serverSelectionTimeoutMS: 5000,
     });
-    await Promise.all([Author.init(), Book.init()]);
+    await Promise.all([Author.init(), Book.init(), User.init()]);
     console.log("Connected to MongoDB and initialized indexes.");
 
     app.listen(PORT, () => {
