@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import { requestLogger } from "./middleware/logger.js";
+import { requireAuth } from "./middleware/auth.js";
 import { validateId } from "./middleware/validateId.js";
 import { Author } from "./models/Author.js";
 import { Book } from "./models/Book.js";
@@ -50,6 +51,16 @@ app.use((err, _req, res, next) => {
 // Public: kayıt ve giriş (token gerekmez)
 app.post("/api/auth/register", auth.register);
 app.post("/api/auth/login", auth.login);
+
+// Bu satırlardan sonraki her şey token ister. requireAuth path prefix'ine
+// uygulandığı için bu prefix'lere sonradan eklenen route'lar da korunur.
+app.use("/api/me", requireAuth);
+app.use("/api/books", requireAuth);
+app.use("/api/stats", requireAuth);
+app.use("/api/authors", requireAuth);
+
+// Me
+app.get("/api/me", auth.me);
 
 // Books
 app.get("/api/books", books.listBooks);
