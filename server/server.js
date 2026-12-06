@@ -6,6 +6,7 @@ import { validateId } from "./middleware/validateId.js";
 import { Author } from "./models/Author.js";
 import { Book } from "./models/Book.js";
 import { User } from "./models/User.js";
+import * as auth from "./routes/auth.js";
 import * as authors from "./routes/authors.js";
 import * as books from "./routes/books.js";
 
@@ -45,6 +46,10 @@ app.use((err, _req, res, next) => {
   }
   return next(err);
 });
+
+// Public: kayıt ve giriş (token gerekmez)
+app.post("/api/auth/register", auth.register);
+app.post("/api/auth/login", auth.login);
 
 // Books
 app.get("/api/books", books.listBooks);
