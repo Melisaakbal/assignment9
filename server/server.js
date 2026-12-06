@@ -2,18 +2,19 @@ import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import { requestLogger } from "./middleware/logger.js";
+import { validateId } from "./middleware/validateId.js";
 import { Author } from "./models/Author.js";
-import { User } from "./models/User.js";
 import { Book } from "./models/Book.js";
-import authorsRouter from "./routes/authors.js";
-import booksRouter from "./routes/books.js";
+import { User } from "./models/User.js";
+import * as authors from "./routes/authors.js";
+import * as books from "./routes/books.js";
 
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 const MONGODB_URI =
   process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/readinglist";
 
-  // JWT_SECRET kontrolü: sunucu dinlemeye başlamadan önce yapılır
+// JWT_SECRET kontrolü: sunucu dinlemeye başlamadan önce yapılır
 const JWT_SECRET = process.env.JWT_SECRET;
 if (typeof JWT_SECRET !== "string" || JWT_SECRET.length < 32) {
   console.error(
@@ -24,9 +25,11 @@ if (typeof JWT_SECRET !== "string" || JWT_SECRET.length < 32) {
 }
 
 const app = express();
+
+// 1. Logger: her isteği (hata ile bitenler dahil) ölçebilmek için en başta
 app.use(requestLogger);
 
-// CORS sadece tek client origin için açık ve X-Total-Count header'ı tarayıcıya açılıyor
+// 2. CORS: preflight (OPTIONS) isteklerine token gerekmeden cevap verebilmek için
 app.use(
   cors({
     origin: CLIENT_ORIGIN,
@@ -34,9 +37,8 @@ app.use(
   })
 );
 
+// 3. JSON body parser ve bozuk JSON yakalayıcı
 app.use(express.json());
-
-// Bozuk JSON gövdesi (malformed JSON) yakalayıcı
 app.use((err, _req, res, next) => {
   if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
     return res.status(400).json({ error: "Malformed JSON in request body" });
@@ -44,58 +46,23 @@ app.use((err, _req, res, next) => {
   return next(err);
 });
 
-app.use("/api/authors", authorsRouter);
-app.use("/api/books", booksRouter);
+// Books
+app.get("/api/books", books.listBooks);
+app.post("/api/books", books.createBook);
+app.get("/api/books/:id", validateId, books.getBook);
+app.put("/api/books/:id", validateId, books.replaceBook);
+app.patch("/api/books/:id", validateId, books.patchBook);
+app.delete("/api/books/:id", validateId, books.deleteBook);
 
-// GET /api/stats - Veritabanından anlık aggregation ile hesaplanır
-app.get("/api/stats", async (_req, res, next) => {
-  try {
-    const [summaryResult, genreResult] = await Promise.all([
-      Book.aggregate([
-        {
-          $group: {
-            _id: null,
-            total: { $sum: 1 },
-            read: { $sum: { $cond: ["$read", 1, 0] } },
-            averageRating: { $avg: "$rating" },
-          },
-        },
-      ]),
-      Book.aggregate([
-        {
-          $group: {
-            _id: "$genre",
-            count: { $sum: 1 },
-          },
-        },
-      ]),
-    ]);
+// Stats
+app.get("/api/stats", books.getStats);
 
-    const summary = summaryResult[0] ?? {
-      total: 0,
-      read: 0,
-      averageRating: null,
-    };
-
-    const byGenre = {};
-    for (const item of genreResult) {
-      byGenre[item._id] = item.count;
-    }
-
-    res.json({
-      total: summary.total,
-      read: summary.read,
-      unread: summary.total - summary.read,
-      averageRating:
-        summary.averageRating !== null
-          ? Number(summary.averageRating.toFixed(2))
-          : null,
-      byGenre,
-    });
-  } catch (err) {
-    next(err);
-  }
-});
+// Authors
+app.get("/api/authors", authors.listAuthors);
+app.post("/api/authors", authors.createAuthor);
+app.get("/api/authors/:id", validateId, authors.getAuthor);
+app.patch("/api/authors/:id", validateId, authors.updateAuthor);
+app.delete("/api/authors/:id", validateId, authors.deleteAuthor);
 
 // Eşleşmeyen /api yolları için JSON 404
 app.use("/api", (_req, res) => {
@@ -104,15 +71,13 @@ app.use("/api", (_req, res) => {
 
 // 4 parametreli genel hata yakalayıcı
 app.use((err, _req, res, _next) => {
-  console.error("Unhandled server error:", err);
+  console.error("Unhandled server error:", err.message);
   res.status(500).json({ error: "Something went wrong" });
 });
 
 async function startServer() {
   try {
-    await mongoose.connect(MONGODB_URI, {
-      serverSelectionTimeoutMS: 5000,
-    });
+    await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
     await Promise.all([Author.init(), Book.init(), User.init()]);
     console.log("Connected to MongoDB and initialized indexes.");
 

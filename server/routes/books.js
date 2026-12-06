@@ -1,10 +1,7 @@
-import { Router } from "express";
 import mongoose from "mongoose";
 import { Book } from "../models/Book.js";
 import { Author } from "../models/Author.js";
 import { handleDbError } from "../utils/errorHandler.js";
-
-const router = Router();
 
 const VALID_GENRES = ["fiction", "non-fiction", "science", "history", "fantasy", "other"];
 const VALID_SORTS = ["title", "year", "rating", "createdAt"];
@@ -34,9 +31,8 @@ async function ensureAuthorExists(authorId) {
 }
 
 // GET /api/books
-router.get("/", async (req, res, next) => {
+export async function listBooks(req, res, next) {
   try {
-    // Tekrarlanan query parametrelerini (array olanları) ve bilinmeyenleri kontrol et
     for (const [key, val] of Object.entries(req.query)) {
       if (!ALLOWED_PARAMS.has(key) || Array.isArray(val)) {
         return res.status(400).json({ error: `Invalid or repeated query parameter: ${key}` });
@@ -130,14 +126,11 @@ router.get("/", async (req, res, next) => {
   } catch (err) {
     handleDbError(err, res, next);
   }
-});
+}
 
 // GET /api/books/:id
-router.get("/:id", async (req, res, next) => {
+export async function getBook(req, res, next) {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ error: "Invalid book id" });
-    }
     const book = await Book.findById(req.params.id).populate("author", "name");
     if (!book) {
       return res.status(404).json({ error: "Book not found" });
@@ -146,10 +139,10 @@ router.get("/:id", async (req, res, next) => {
   } catch (err) {
     handleDbError(err, res, next);
   }
-});
+}
 
 // POST /api/books
-router.post("/", async (req, res, next) => {
+export async function createBook(req, res, next) {
   try {
     const { id, _id, ...payload } = req.body ?? {};
 
@@ -168,14 +161,11 @@ router.post("/", async (req, res, next) => {
   } catch (err) {
     handleDbError(err, res, next);
   }
-});
+}
 
-// PUT /api/books/:id (Tam değiştirme: gönderilmeyen opsiyonel alanlar varsayılana döner)
-router.put("/:id", async (req, res, next) => {
+// PUT /api/books/:id (tam değiştirme)
+export async function replaceBook(req, res, next) {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ error: "Invalid book id" });
-    }
     const book = await Book.findById(req.params.id);
     if (!book) {
       return res.status(404).json({ error: "Book not found" });
@@ -205,14 +195,11 @@ router.put("/:id", async (req, res, next) => {
   } catch (err) {
     handleDbError(err, res, next);
   }
-});
+}
 
-// PATCH /api/books/:id (Kısmi güncelleme)
-router.patch("/:id", async (req, res, next) => {
+// PATCH /api/books/:id (kısmi güncelleme)
+export async function patchBook(req, res, next) {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ error: "Invalid book id" });
-    }
     const book = await Book.findById(req.params.id);
     if (!book) {
       return res.status(404).json({ error: "Book not found" });
@@ -235,14 +222,11 @@ router.patch("/:id", async (req, res, next) => {
   } catch (err) {
     handleDbError(err, res, next);
   }
-});
+}
 
 // DELETE /api/books/:id
-router.delete("/:id", async (req, res, next) => {
+export async function deleteBook(req, res, next) {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ error: "Invalid book id" });
-    }
     const book = await Book.findByIdAndDelete(req.params.id);
     if (!book) {
       return res.status(404).json({ error: "Book not found" });
@@ -251,6 +235,43 @@ router.delete("/:id", async (req, res, next) => {
   } catch (err) {
     handleDbError(err, res, next);
   }
-});
+}
 
-export default router;
+// GET /api/stats
+export async function getStats(_req, res, next) {
+  try {
+    const [summaryResult, genreResult] = await Promise.all([
+      Book.aggregate([
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            read: { $sum: { $cond: ["$read", 1, 0] } },
+            averageRating: { $avg: "$rating" },
+          },
+        },
+      ]),
+      Book.aggregate([{ $group: { _id: "$genre", count: { $sum: 1 } } }]),
+    ]);
+
+    const summary = summaryResult[0] ?? { total: 0, read: 0, averageRating: null };
+
+    const byGenre = {};
+    for (const item of genreResult) {
+      byGenre[item._id] = item.count;
+    }
+
+    res.json({
+      total: summary.total,
+      read: summary.read,
+      unread: summary.total - summary.read,
+      averageRating:
+        summary.averageRating !== null
+          ? Number(summary.averageRating.toFixed(2))
+          : null,
+      byGenre,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
