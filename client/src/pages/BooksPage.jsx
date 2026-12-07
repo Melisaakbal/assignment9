@@ -7,8 +7,14 @@ import {
   patchBook,
   replaceBook,
 } from "../api/books.js";
-import { createAuthor, fetchAuthors } from "../api/authors.js";
+import {
+  createAuthor,
+  deleteAuthor,
+  fetchAuthors,
+  updateAuthor,
+} from "../api/authors.js";
 import { useAuth } from "../AuthContext.jsx";
+import AuthorsPanel from "../components/AuthorsPanel";
 import BookForm from "../components/BookForm";
 import BookList from "../components/BookList";
 import FilterBar from "../components/FilterBar";
@@ -125,7 +131,21 @@ export default function BooksPage() {
     );
     return created;
   }
+  // Ekran ancak sunucu onayladıktan sonra güncellenir
+  async function handleUpdateAuthor(id, updates) {
+    const updated = await updateAuthor(id, updates);
+    setAuthors((prev) =>
+      prev
+        .map((a) => (a.id === updated.id ? updated : a))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    );
+    triggerReload();
+  }
 
+  async function handleDeleteAuthor(id) {
+    await deleteAuthor(id);
+    setAuthors((prev) => prev.filter((a) => a.id !== id));
+  }
   async function handleCreateBook(bookData) {
     setActionError("");
     await createBook(bookData);
@@ -227,6 +247,12 @@ export default function BooksPage() {
             {actionError}
           </p>
         )}
+        <AuthorsPanel
+          authors={authors}
+          isAdmin={user.role === "admin"}
+          onUpdate={handleUpdateAuthor}
+          onDelete={handleDeleteAuthor}
+        />
         <FilterBar
           filters={filters}
           authors={authors}
