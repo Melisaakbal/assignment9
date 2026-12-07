@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import { requestLogger } from "./middleware/logger.js";
-import { requireAuth } from "./middleware/auth.js";
+import { requireAuth, requireRole } from "./middleware/auth.js";
 import { validateId } from "./middleware/validateId.js";
 import { Author } from "./models/Author.js";
 import { Book } from "./models/Book.js";
@@ -77,8 +77,10 @@ app.get("/api/stats", books.getStats);
 app.get("/api/authors", authors.listAuthors);
 app.post("/api/authors", authors.createAuthor);
 app.get("/api/authors/:id", validateId, authors.getAuthor);
-app.patch("/api/authors/:id", validateId, authors.updateAuthor);
-app.delete("/api/authors/:id", validateId, authors.deleteAuthor);
+
+// Yazarları sadece admin değiştirebilir veya silebilir (403)
+app.patch("/api/authors/:id", requireRole("admin"), validateId, authors.updateAuthor);
+app.delete("/api/authors/:id", requireRole("admin"), validateId, authors.deleteAuthor);
 
 // Eşleşmeyen /api yolları için JSON 404
 app.use("/api", (_req, res) => {
