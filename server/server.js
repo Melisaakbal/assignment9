@@ -94,7 +94,8 @@ app.use((err, _req, res, _next) => {
 async function startServer() {
   try {
     await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
-    await Promise.all([Author.init(), Book.init(), User.init()]);
+        // syncIndexes eski (title, author) index'ini siler, yeni (owner, title, author) index'ini kurar
+    await Promise.all([Author.init(), Book.syncIndexes(), User.init()]);
     console.log("Connected to MongoDB and initialized indexes.");
 
     app.listen(PORT, () => {

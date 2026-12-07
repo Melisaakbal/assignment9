@@ -70,14 +70,20 @@ const bookSchema = new mongoose.Schema(
         validator: (arr) => Array.isArray(arr) && arr.length <= 5,
         message: "A book can have at most 5 tags",
       },
-      default: [],
+           default: [],
+    },
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: [true, "Owner is required"],
     },
   },
   { timestamps: true }
 );
 
+// Aynı başlık + yazar, aynı kullanıcı için bir kez; farklı kullanıcılar için serbest
 bookSchema.index(
-  { title: 1, author: 1 },
+  { owner: 1, title: 1, author: 1 },
   { unique: true, collation: { locale: "en", strength: 2 } }
 );
 

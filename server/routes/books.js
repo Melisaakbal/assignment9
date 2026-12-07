@@ -39,7 +39,8 @@ export async function listBooks(req, res, next) {
       }
     }
 
-    const filter = {};
+    // Her sorgu sahibi içerir: kullanıcı sadece kendi kitaplarını görür
+    const filter = { owner: req.user._id };
 
     if (req.query.genre !== undefined) {
       if (!VALID_GENRES.includes(req.query.genre)) {
@@ -131,7 +132,10 @@ export async function listBooks(req, res, next) {
 // GET /api/books/:id
 export async function getBook(req, res, next) {
   try {
-    const book = await Book.findById(req.params.id).populate("author", "name");
+    const book = await Book.findOne({
+      _id: req.params.id,
+      owner: req.user._id,
+    }).populate("author", "name");
     if (!book) {
       return res.status(404).json({ error: "Book not found" });
     }
@@ -144,7 +148,8 @@ export async function getBook(req, res, next) {
 // POST /api/books
 export async function createBook(req, res, next) {
   try {
-    const { id, _id, ...payload } = req.body ?? {};
+    // Body'deki owner yok sayılır
+    const { id, _id, owner, ...payload } = req.body ?? {};
 
     if (payload.author !== undefined) {
       const validAuthor = await ensureAuthorExists(payload.author);
@@ -153,7 +158,8 @@ export async function createBook(req, res, next) {
       }
     }
 
-    const book = new Book(payload);
+    // Sahibi her zaman token'daki kullanıcıdır
+    const book = new Book({ ...payload, owner: req.user._id });
     await book.save();
     await book.populate("author", "name");
 
@@ -166,12 +172,14 @@ export async function createBook(req, res, next) {
 // PUT /api/books/:id (tam değiştirme)
 export async function replaceBook(req, res, next) {
   try {
-    const book = await Book.findById(req.params.id);
+    // Başkasının kitabı da "bulunamadı" (404) olarak görünür
+    const book = await Book.findOne({ _id: req.params.id, owner: req.user._id });
     if (!book) {
       return res.status(404).json({ error: "Book not found" });
     }
 
-    const { id, _id, ...payload } = req.body ?? {};
+    // owner PUT ile değiştirilemez
+    const { id, _id, owner, ...payload } = req.body ?? {};
 
     if (payload.author !== undefined) {
       const validAuthor = await ensureAuthorExists(payload.author);
@@ -200,12 +208,14 @@ export async function replaceBook(req, res, next) {
 // PATCH /api/books/:id (kısmi güncelleme)
 export async function patchBook(req, res, next) {
   try {
-    const book = await Book.findById(req.params.id);
+    // Başkasının kitabı da "bulunamadı" (404) olarak görünür
+    const book = await Book.findOne({ _id: req.params.id, owner: req.user._id });
     if (!book) {
       return res.status(404).json({ error: "Book not found" });
     }
 
-    const { id, _id, ...updates } = req.body ?? {};
+    // owner PATCH ile değiştirilemez
+    const { id, _id, owner, ...updates } = req.body ?? {};
 
     if (updates.author !== undefined) {
       const validAuthor = await ensureAuthorExists(updates.author);
@@ -227,7 +237,10 @@ export async function patchBook(req, res, next) {
 // DELETE /api/books/:id
 export async function deleteBook(req, res, next) {
   try {
-    const book = await Book.findByIdAndDelete(req.params.id);
+    const book = await Book.findOneAndDelete({
+      _id: req.params.id,
+      owner: req.user._id,
+    });
     if (!book) {
       return res.status(404).json({ error: "Book not found" });
     }
@@ -238,10 +251,13 @@ export async function deleteBook(req, res, next) {
 }
 
 // GET /api/stats
-export async function getStats(_req, res, next) {
+export async function getStats(req, res, next) {
   try {
+    // İstatistikler sadece çağıranın kendi kitaplarından hesaplanır
+    const mine = { $match: { owner: req.user._id } };
     const [summaryResult, genreResult] = await Promise.all([
       Book.aggregate([
+        mine,
         {
           $group: {
             _id: null,
@@ -251,7 +267,7 @@ export async function getStats(_req, res, next) {
           },
         },
       ]),
-      Book.aggregate([{ $group: { _id: "$genre", count: { $sum: 1 } } }]),
+      Book.aggregate([mine, { $group: { _id: "$genre", count: { $sum: 1 } } }]),
     ]);
 
     const summary = summaryResult[0] ?? { total: 0, read: 0, averageRating: null };
