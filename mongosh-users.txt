@@ -1,0 +1,9 @@
+{
+  _id: ObjectId('6b16f042d7beb4e57df02bc7'),
+  email: 'alice@example.com',
+  passwordHash: '$2b$12$69n7ZgVHo02EENO9YO5Odekhm8HrLEqEcSwbaWx/5u49h7dsnpJ2y',
+  role: 'user',
+  __v: 0,
+  createdAt: ISODate('2026-12-07T17:43:30.183Z'),
+  updatedAt: ISODate('2026-12-07T17:43:30.183Z')
+}

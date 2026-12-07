@@ -1,0 +1,14 @@
+{
+  _id: ObjectId('6b16f042d7beb4e57df02bce'),
+  title: 'The Left Hand of Darkness',
+  author: ObjectId('6b16f042d7beb4e57df02bca'),
+  year: 1969,
+  genre: 'fantasy',
+  read: true,
+  rating: 5,
+  tags: [ 'sci-fi', 'classic' ],
+  owner: ObjectId('6b16f042d7beb4e57df02bc7'),
+  __v: 0,
+  createdAt: ISODate('2026-12-07T17:43:30.192Z'),
+  updatedAt: ISODate('2026-12-07T17:43:30.192Z')
+}
