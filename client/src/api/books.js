@@ -1,38 +1,8 @@
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+import { request } from "./request.js";
 
-export async function request(path, { method = "GET", body, signal } = {}) {
-  const headers = {};
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  const response = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal,
-  });
-
-  if (response.status === 204) {
-    return null;
-  }
-
-  const contentType = response.headers.get("content-type") || "";
-  const data = contentType.includes("application/json")
-    ? await response.json()
-    : await response.text();
-
-  if (!response.ok) {
-    const message =
-      typeof data === "object" && data?.error
-        ? data.error
-        : typeof data === "string" && data.trim()
-        ? data.trim()
-        : `Request failed with status ${response.status}`;
-    throw new Error(message);
-  }
-
-  return data;
+// Form "authorId" kullanıyor, API ise "author" bekliyor
+function toApiBook({ authorId, ...rest }) {
+  return authorId !== undefined ? { ...rest, author: authorId } : rest;
 }
 
 export async function fetchBooks(filters = {}, { signal } = {}) {
@@ -68,14 +38,8 @@ export async function fetchBooks(filters = {}, { signal } = {}) {
   const queryString = params.toString();
   const path = queryString ? `/api/books?${queryString}` : "/api/books";
 
-  const response = await fetch(`${BASE_URL}${path}`, { signal });
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data?.error || `Request failed with status ${response.status}`);
-  }
-
-  const totalHeader = response.headers.get("X-Total-Count");
+  const { data, headers } = await request(path, { signal, withHeaders: true });
+  const totalHeader = headers.get("X-Total-Count");
   const total = totalHeader !== null ? Number(totalHeader) : data.length;
 
   return { books: data, total };
@@ -88,14 +52,14 @@ export function fetchStats({ signal } = {}) {
 export function createBook(bookData) {
   return request("/api/books", {
     method: "POST",
-    body: bookData,
+    body: toApiBook(bookData),
   });
 }
 
 export function replaceBook(id, bookData) {
   return request(`/api/books/${id}`, {
     method: "PUT",
-    body: bookData,
+    body: toApiBook(bookData),
   });
 }
 
